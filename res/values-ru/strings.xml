@@ -1,0 +1,30 @@
+<resources>
+    <string name="description">Блокирует передачу новых событий из Java в FFLogger и сообщает ему об отсутствии сети в основном процессе Instagram.</string>
+    <string name="active">Активен</string>
+    <string name="inactive">Выключен</string>
+    <string name="blocking">Блокировка аналитики</string>
+    <string name="events">Новые события</string>
+    <string name="events_detail">Запись в базу FFLogger</string>
+    <string name="retries">Повторные отправки</string>
+    <string name="retries_detail">События из очереди FFLogger</string>
+    <string name="apps">Приложения</string>
+    <string name="storage">Хранилище</string>
+    <string name="database">База логов</string>
+    <string name="files">Файлы FFLogger</string>
+    <string name="files_multiple">База логов FFLogger</string>
+    <string name="database_main">Основная база</string>
+    <string name="database_wal">Журнал изменений</string>
+    <string name="database_shm">Индекс журнала</string>
+    <string name="total">Всего</string>
+    <string name="mb">%1$s МБ</string>
+    <string name="kb">%1$s КБ</string>
+    <string name="pending">Изменения вступят в силу после перезапуска.</string>
+    <string name="restart">Перезапустить %1$s</string>
+    <string name="restarted">%1$s перезапущен</string>
+    <string name="clear">Очистить базу</string>
+    <string name="cleared">Базы очищены</string>
+    <string name="error">Что-то пошло не так</string>
+    <string name="root">Необходим root</string>
+    <string name="back">Назад к настройкам</string>
+    <string name="github">GitHub</string>
+</resources>

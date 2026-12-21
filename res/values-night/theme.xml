@@ -1,0 +1,21 @@
+<resources>
+    <color name="page">#181c1b</color>
+    <color name="ink">#edf1ed</color>
+    <color name="secondary">#adb8b2</color>
+    <color name="accent">#98d5b9</color>
+    <color name="track">#96d3b8</color>
+    <color name="thumb">#173c2d</color>
+    <color name="on_soft">#b5e6cd</color>
+    <color name="soft">#244336</color>
+    <color name="off">#373e3c</color>
+    <color name="brick">#ffc0b4</color>
+    <color name="wash">#462d2a</color>
+    <style name="GuardTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <item name="android:navigationBarColor">@color/page</item>
+    </style>
+</resources>

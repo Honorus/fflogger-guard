@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">IG Logger Guard</string>
+    <string name="description">Blocks new Java events and reports the network as unavailable to FFLogger in the main Instagram process.</string>
+    <string name="active">Active</string>
+    <string name="inactive">Disabled</string>
+    <string name="blocking">Analytics blocking</string>
+    <string name="events">New events</string>
+    <string name="events_detail">Writing to the FFLogger database</string>
+    <string name="retries">Upload retries</string>
+    <string name="retries_detail">Events in the FFLogger queue</string>
+    <string name="apps">Apps</string>
+    <string name="storage">Storage</string>
+    <string name="database">Log database</string>
+    <string name="files">FFLogger files</string>
+    <string name="files_multiple">FFLogger database</string>
+    <string name="database_main">Main database</string>
+    <string name="database_wal">Write-ahead log</string>
+    <string name="database_shm">Log index</string>
+    <string name="total">Total</string>
+    <string name="mb">%1$s MB</string>
+    <string name="kb">%1$s KB</string>
+    <string name="pending">Changes take effect after restart.</string>
+    <string name="restart">Restart %1$s</string>
+    <string name="restarted">%1$s restarted</string>
+    <string name="clear">Clear database</string>
+    <string name="cleared">Databases cleared</string>
+    <string name="error">Something went wrong</string>
+    <string name="root">Root access required</string>
+    <string name="back">Back to settings</string>
+    <string name="github">GitHub</string>
+</resources>

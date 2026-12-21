@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="akayeu.honorus.iglogger"
+    android:versionCode="3"
+    android:versionName="1.2.0">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36" />
+    <permission android:name="akayeu.honorus.iglogger.permission.CONTROL"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="akayeu.honorus.iglogger.permission.CONTROL" />
+    <queries>
+        <package android:name="com.instagram.android" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+    <application
+        android:name=".GuardApplication"
+        android:allowBackup="false"
+        android:description="@string/description"
+        android:icon="@drawable/ic_guard"
+        android:label="@string/app_name"
+        android:theme="@style/GuardTheme"
+        android:supportsRtl="true">
+        <provider
+            android:name="io.github.libxposed.service.XposedProvider"
+            android:authorities="akayeu.honorus.iglogger.XposedService"
+            android:permission="akayeu.honorus.iglogger.permission.CONTROL"
+            android:grantUriPermissions="false"
+            android:exported="true" />
+        <activity android:name=".SettingsActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
