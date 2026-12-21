@@ -2,6 +2,7 @@ package akayeu.honorus.iglogger;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
@@ -22,7 +23,9 @@ final class Target {
     private IBinder.DeathRecipient death;
     IBinder instance;
     int flags;
-    long[] sizes;
+    private long[] sizes;
+    private boolean sizesConfirmed;
+    private boolean recognized;
 
     private Target(String name, String label, int uid) {
         this.name = name;
@@ -49,12 +52,48 @@ final class Target {
         }
     }
 
+    private String appliedKey() {
+        return "applied/" + uid + "/" + name;
+    }
+
+    void restore(SharedPreferences cache, int fallback) {
+        String key = appliedKey();
+        recognized = cache.contains(key);
+        flags = cache.getInt(key, fallback);
+    }
+
+    void remember(SharedPreferences cache) {
+        if (canControl() && cache.getInt(appliedKey(), -1) != flags) {
+            cache.edit().putInt(appliedKey(), flags).apply();
+        }
+    }
+
+    boolean canControl() {
+        return Rules.INSTAGRAM.equals(name) || recognized;
+    }
+
     boolean ready() {
         return instance != null && instance.isBinderAlive();
     }
 
+    boolean hasSizes() {
+        return sizesConfirmed && ready();
+    }
+
+    boolean canClear() {
+        return canControl() && hasSizes() && LoggerFiles.hasData(sizes);
+    }
+
+    void invalidateSizes() {
+        sizesConfirmed = false;
+    }
+
+    long size(int index) {
+        return sizes == null ? 0 : sizes[index];
+    }
+
     long total() {
-        return sizes == null ? 0 : sizes[0] + sizes[1] + sizes[2];
+        return size(0) + size(1) + size(2);
     }
 
     void disconnect() {
@@ -64,33 +103,44 @@ final class Target {
         instance = null;
         death = null;
         sizes = null;
+        invalidateSizes();
     }
 
-    void update(Bundle data, Runnable changed) {
-        disconnect();
+    boolean update(Bundle data, Runnable changed) {
+        invalidateSizes();
         IBinder binder = data == null ? null : data.getBinder("instance");
-        if (binder == null) {
-            return;
+        int applied = data == null ? -1 : data.getInt("rules", -1);
+        if (binder == null || !binder.isBinderAlive() || (applied & ~Rules.DEFAULT) != 0) {
+            return false;
         }
-        Handler main = new Handler(Looper.getMainLooper());
-        death = () -> main.post(() -> {
-            if (instance == binder) {
-                instance = null;
-                death = null;
-                sizes = null;
-                changed.run();
+        if (instance != binder) {
+            Handler main = new Handler(Looper.getMainLooper());
+            IBinder.DeathRecipient listener = () -> main.post(() -> {
+                if (instance == binder) {
+                    instance = null;
+                    death = null;
+                    sizes = null;
+                    invalidateSizes();
+                    changed.run();
+                }
+            });
+            try {
+                binder.linkToDeath(listener, 0);
+            } catch (RemoteException e) {
+                return false;
             }
-        });
-        try {
-            binder.linkToDeath(death, 0);
-        } catch (RemoteException e) {
-            death = null;
-            return;
+            disconnect();
+            instance = binder;
+            death = listener;
         }
-        instance = binder;
-        flags = data.getInt("rules");
+        recognized = true;
+        flags = applied;
         long[] values = data.getLongArray("sizes");
-        sizes = valid(values) ? values : null;
+        if (!data.getBoolean("error") && valid(values)) {
+            sizes = values;
+            sizesConfirmed = true;
+        }
+        return true;
     }
 
     private static boolean valid(long[] values) {
@@ -105,7 +155,17 @@ final class Target {
         return true;
     }
 
-    void query(Context context, IBinder stop, long clear, int timeout, Consumer<Bundle> callback) {
+    void query(Context context, int timeout, Consumer<Bundle> callback) {
+        send(context, new Bundle(), timeout, callback);
+    }
+
+    void stop(Context context, IBinder expected, boolean clear, Consumer<Bundle> callback) {
+        Bundle data = new Bundle();
+        data.putBinder(clear ? TargetControl.STOP_IF_NONEMPTY : "instance", expected);
+        send(context, data, 3500, callback);
+    }
+
+    private void send(Context context, Bundle data, int timeout, Consumer<Bundle> callback) {
         final class Request implements Runnable {
             boolean done;
             final Handler handler = new Handler(Looper.getMainLooper(), message -> {
@@ -129,13 +189,8 @@ final class Target {
             }
         }
         Request request = new Request();
-        Bundle data = new Bundle();
         data.putParcelable("reply", new Messenger(request.handler));
         data.putLong("timestamp", SystemClock.elapsedRealtime());
-        if (stop != null) {
-            data.putBinder("instance", stop);
-            data.putLong("clear", clear);
-        }
         Intent intent = new Intent(TargetControl.ACTION).setPackage(name)
                 .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND)
                 .putExtras(data);

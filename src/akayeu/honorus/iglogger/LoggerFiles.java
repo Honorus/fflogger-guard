@@ -3,14 +3,11 @@ package akayeu.honorus.iglogger;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.os.Process;
-import android.os.SystemClock;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
 import android.system.StructStat;
 
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -24,8 +21,6 @@ import java.util.List;
 
 final class LoggerFiles {
     static final String[] NAMES = {"FFLogger.sql", "FFLogger.sql-wal", "FFLogger.sql-shm"};
-    private static final String REQUEST = ".fflogger-guard-clear";
-    private static final long MAX_AGE = 10000;
 
     private LoggerFiles() {}
 
@@ -64,62 +59,32 @@ final class LoggerFiles {
         return result;
     }
 
-    static void request(Context context, long token) throws IOException {
-        File cache = context.getCacheDir();
-        if (entry(cache, true) == null || directory(context) == null || token == 0) {
-            throw new IOException();
-        }
-        Path request = new File(cache, REQUEST).toPath();
-        try (DataOutputStream data = new DataOutputStream(Files.newOutputStream(
-                request, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE))) {
-            data.writeLong(SystemClock.elapsedRealtime());
-            data.writeLong(System.currentTimeMillis());
-            data.writeLong(token);
-        }
-    }
-
-    static void cancel(Context context) {
-        try {
-            File cache = context.getCacheDir();
-            if (entry(cache, true) != null) {
-                Files.deleteIfExists(new File(cache, REQUEST).toPath());
+    static boolean hasData(long[] sizes) {
+        for (long size : sizes) {
+            if (size > 0) {
+                return true;
             }
-        } catch (IOException | RuntimeException ignored) {
         }
+        return false;
     }
 
     static long consume(Context context) {
         try {
-            File cache = new File(context.getDataDir(), "cache");
-            File file = new File(cache, REQUEST);
-            if (entry(cache, true) == null || entry(file, false) == null) {
+            long token = ClearRequest.take(context);
+            if (token == 0) {
                 return 0;
             }
-            long token;
-            try (DataInputStream input = new DataInputStream(Files.newInputStream(
-                    file.toPath(), LinkOption.NOFOLLOW_LINKS))) {
-                Files.delete(file.toPath());
-                long age = SystemClock.elapsedRealtime() - input.readLong();
-                long wallAge = System.currentTimeMillis() - input.readLong();
-                token = input.readLong();
-                if (age < 0 || age > MAX_AGE || wallAge < 0 || wallAge > MAX_AGE || token == 0) {
+            File folder = directory(context);
+            if (folder != null) {
+                if (!alone(context)) {
                     return 0;
                 }
-            }
-            File folder = directory(context);
-            if (folder != null && alone(context)) {
                 clear(context, folder);
-                for (long size : sizes(context)) {
-                    if (size != 0) {
-                        return 0;
-                    }
-                }
-                return token;
             }
+            return hasData(sizes(context)) ? 0 : token;
         } catch (IOException | RuntimeException | LinkageError ignored) {
             return 0;
         }
-        return 0;
     }
 
     private static boolean alone(Context context) {

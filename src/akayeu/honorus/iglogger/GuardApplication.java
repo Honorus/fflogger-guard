@@ -3,6 +3,7 @@ package akayeu.honorus.iglogger;
 import android.app.Application;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -25,10 +26,10 @@ public final class GuardApplication extends Application implements XposedService
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private XposedService service;
     private int generation;
-    private boolean working;
     private boolean saving;
     private SharedPreferences cached;
     private SettingsActivity screen;
+    private Action action;
     final List<Target> targets = new ArrayList<>();
     int flags;
     boolean active;
@@ -55,6 +56,7 @@ public final class GuardApplication extends Application implements XposedService
             if (lost == service) {
                 service = null;
                 active = false;
+                targets.forEach(Target::disconnect);
                 refresh();
             }
         });
@@ -68,6 +70,7 @@ public final class GuardApplication extends Application implements XposedService
     void detach(SettingsActivity activity) {
         if (screen == activity) {
             screen = null;
+            generation++;
         }
     }
 
@@ -78,15 +81,15 @@ public final class GuardApplication extends Application implements XposedService
     }
 
     boolean enabled() {
-        return active && !working && !saving;
+        return active && !saving && action == null;
     }
 
     private void refresh() {
-        if (working || saving || screen == null) {
+        int current = ++generation;
+        if (action != null || saving || screen == null) {
             render();
             return;
         }
-        int current = ++generation;
         XposedService bound = service;
         worker.execute(() -> {
             int mask = Rules.read(cached);
@@ -113,28 +116,76 @@ public final class GuardApplication extends Application implements XposedService
             int loaded = mask;
             boolean available = connected;
             main.post(() -> {
-                if (generation != current || bound != service) {
+                if (generation != current || service != bound || screen == null || saving || action != null) {
                     return;
                 }
                 flags = loaded;
                 active = available;
-                targets.forEach(Target::disconnect);
-                targets.clear();
-                targets.addAll(selected);
+                replaceTargets(selected);
+                targets.forEach(this::refreshSizes);
                 render();
-                if (active) {
-                    for (Target target : selected) {
-                        target.query(this, null, 0, 3000, data -> {
-                            if (current == generation && service == bound && !working) {
-                                target.update(data, this::render);
-                                if (data != null) {
-                                    render();
-                                }
-                            }
-                        });
-                    }
-                }
             });
+        });
+    }
+
+    private void replaceTargets(List<Target> selected) {
+        for (int i = 0; i < selected.size(); i++) {
+            Target next = selected.get(i);
+            next.restore(cached, flags);
+            if (!active) {
+                continue;
+            }
+            for (Target old : targets) {
+                if (old.uid == next.uid && old.name.equals(next.name) && old.label.equals(next.label)) {
+                    selected.set(i, old);
+                    break;
+                }
+            }
+        }
+        for (Target old : targets) {
+            if (!selected.contains(old)) {
+                old.disconnect();
+            }
+        }
+        targets.clear();
+        targets.addAll(selected);
+    }
+
+    private boolean observe(Target target, Bundle data) {
+        if (!target.update(data, () -> {
+            if (targets.contains(target)) {
+                render();
+                main.postDelayed(() -> probe(target, generation, 2), 350);
+            }
+        })) {
+            return false;
+        }
+        target.remember(cached);
+        return true;
+    }
+
+    private boolean watching(Target target, int current) {
+        return current == generation && active && screen != null && action == null && targets.contains(target);
+    }
+
+    void refreshSizes(Target target) {
+        target.invalidateSizes();
+        probe(target, generation, 2);
+    }
+
+    private void probe(Target target, int current, int retries) {
+        if (!watching(target, current)) {
+            return;
+        }
+        target.query(this, 1700, data -> {
+            if (!watching(target, current)) {
+                return;
+            }
+            observe(target, data);
+            render();
+            if (retries > 0 && !target.hasSizes()) {
+                main.postDelayed(() -> probe(target, current, retries - 1), 500);
+            }
         });
     }
 
@@ -144,6 +195,9 @@ public final class GuardApplication extends Application implements XposedService
         }
         XposedService bound = service;
         int next = flags ^ bit;
+        for (Target target : targets) {
+            target.remember(cached);
+        }
         saving = true;
         worker.execute(() -> {
             boolean result;
@@ -173,91 +227,161 @@ public final class GuardApplication extends Application implements XposedService
     }
 
     void act(Target target, boolean clear) {
-        if (!enabled() || screen == null || !targets.contains(target) || !target.ready()
-                || (clear && target.total() == 0)) {
+        if (!enabled() || screen == null || !targets.contains(target)
+                || !(clear ? target.canClear() : target.canControl())) {
             return;
         }
-        working = true;
+        generation++;
+        action = new Action(target, clear);
         render();
-        XposedService bound = service;
-        IBinder previous = target.instance;
-        worker.execute(() -> {
-            Intent launch = checkedLauncher(bound, target);
-            long token = clear ? new SecureRandom().nextLong() : 0;
-            main.post(() -> {
-                if (launch == null || bound != service || !focused() || (clear && token == 0)
-                        || target.instance != previous) {
-                    finishAction(target, false, token);
-                    return;
-                }
-                target.query(this, previous, token, 3500, data -> {
-                    if (data == null || !data.getBoolean("stopping")
-                            || data.getBinder("instance") != previous) {
-                        finishAction(target, false, token);
+        action.begin();
+    }
+
+    private final class Action {
+        private final Target target;
+        private final XposedService bound = service;
+        private final boolean clear;
+        private Intent launch;
+        private IBinder previous;
+        private long token;
+        private long requested;
+        private long deadline;
+
+        Action(Target target, boolean clear) {
+            this.target = target;
+            this.clear = clear;
+        }
+
+        void begin() {
+            worker.execute(() -> {
+                Intent intent = checkedLauncher();
+                long code = clear ? new SecureRandom().nextLong() : 0;
+                main.post(() -> {
+                    if (!focused() || intent == null || (clear && code == 0)) {
+                        finish(false);
                         return;
                     }
-                    relaunch(target, launch, previous, token, SystemClock.elapsedRealtime() + 9500);
+                    launch = intent;
+                    token = code;
+                    requested = SystemClock.elapsedRealtime();
+                    if (clear || target.ready()) {
+                        restart();
+                    } else {
+                        target.query(GuardApplication.this, 1100, data -> {
+                            observe(target, data);
+                            restart();
+                        });
+                    }
                 });
             });
-        });
-    }
+        }
 
-    private boolean focused() {
-        return screen != null && screen.hasWindowFocus() && active;
-    }
-
-    private Intent checkedLauncher(XposedService bound, Target target) {
-        try {
-            Target current = Target.lookup(this, target.name);
-            if (current == null || current.uid != target.uid || !bound.getScope().contains(target.name)) {
+        private Intent checkedLauncher() {
+            try {
+                Target current = Target.lookup(GuardApplication.this, target.name);
+                if (current == null || current.uid != target.uid || !bound.getScope().contains(target.name)) {
+                    return null;
+                }
+                Intent intent = getPackageManager().getLaunchIntentForPackage(target.name);
+                if (intent == null || intent.getComponent() == null
+                        || !target.name.equals(intent.getComponent().getPackageName())) {
+                    return null;
+                }
+                return intent;
+            } catch (RuntimeException e) {
                 return null;
             }
-            Intent intent = getPackageManager().getLaunchIntentForPackage(target.name);
-            if (intent == null || intent.getComponent() == null
-                    || !target.name.equals(intent.getComponent().getPackageName())) {
-                return null;
+        }
+
+        private boolean focused() {
+            return screen != null && screen.hasWindowFocus() && active && service == bound;
+        }
+
+        private void restart() {
+            if (!focused() || (clear && !target.canClear())) {
+                finish(false);
+                return;
             }
-            return intent;
-        } catch (RuntimeException e) {
-            return null;
+            deadline = SystemClock.elapsedRealtime() + 10000;
+            if (!clear && !target.ready()) {
+                relaunch();
+                return;
+            }
+            previous = target.instance;
+            target.stop(GuardApplication.this, previous, clear, data -> {
+                boolean matched = data != null && data.getBinder("instance") == previous;
+                if (clear && matched && !data.getBoolean("stopping") && observe(target, data)
+                        && target.hasSizes() && target.total() == 0) {
+                    action = null;
+                    render();
+                    return;
+                }
+                if ((clear || previous.isBinderAlive()) && (!matched || !data.getBoolean("stopping"))) {
+                    target.invalidateSizes();
+                    finish(false);
+                    return;
+                }
+                relaunch();
+            });
         }
-    }
 
-    private void relaunch(Target target, Intent intent, IBinder old, long token, long deadline) {
-        if (!focused() || SystemClock.elapsedRealtime() >= deadline) {
-            finishAction(target, false, token);
-            return;
-        }
-        if (old.isBinderAlive()) {
-            main.postDelayed(() -> relaunch(target, intent, old, token, deadline), 75);
-            return;
-        }
-        try {
-            screen.startActivity(intent);
-            main.postDelayed(() -> check(target, old, token, deadline), 400);
-        } catch (RuntimeException e) {
-            finishAction(target, false, token);
-        }
-    }
-
-    private void check(Target target, IBinder old, long token, long deadline) {
-        target.query(this, null, 0, 800, data -> {
-            if (data != null && data.getBinder("instance") != null && data.getBinder("instance") != old) {
-                target.update(data, this::render);
-                finishAction(target, token == 0 || data.getLong("cleared") == token, token);
-            } else if (SystemClock.elapsedRealtime() < deadline) {
-                main.postDelayed(() -> check(target, old, token, deadline), 200);
+        private void relaunch() {
+            if (!focused() || SystemClock.elapsedRealtime() >= deadline) {
+                finish(false);
+                return;
+            }
+            if (previous != null && previous.isBinderAlive()) {
+                main.postDelayed(this::relaunch, 75);
+                return;
+            }
+            if (previous == null) {
+                startTarget();
             } else {
-                finishAction(target, false, token);
+                android.view.Choreographer.getInstance().postFrameCallback(frame -> startTarget());
             }
-        });
-    }
+        }
 
-    private void finishAction(Target target, boolean ok, long token) {
-        working = false;
-        String success = token == 0 ? getString(R.string.restarted, target.label) : getString(R.string.cleared);
-        toast(ok ? success : getString(R.string.error));
-        refresh();
+        private void startTarget() {
+            if (!focused() || SystemClock.elapsedRealtime() >= deadline) {
+                finish(false);
+                return;
+            }
+            try {
+                if (clear) {
+                    ClearRequest.arm(GuardApplication.this, target, token);
+                }
+                screen.startActivity(launch);
+                main.postDelayed(this::check, 350);
+            } catch (RuntimeException e) {
+                finish(false);
+            }
+        }
+
+        private void check() {
+            target.query(GuardApplication.this, 850, data -> {
+                if (data != null && data.getBinder("instance") != previous && observe(target, data)
+                        && (!clear || target.hasSizes())) {
+                    boolean started = previous != null || data.getLong("started", -1) >= requested;
+                    finish(started && (!clear || (data.getLong("cleared") == token && target.total() == 0)));
+                } else if (SystemClock.elapsedRealtime() < deadline && service == bound) {
+                    main.postDelayed(this::check, 180);
+                } else {
+                    finish(false);
+                }
+            });
+        }
+
+        private void finish(boolean ok) {
+            ClearRequest.cancel(GuardApplication.this, target, token);
+            action = null;
+            String success = clear ? getString(R.string.cleared) : getString(R.string.restarted, target.label);
+            toast(ok ? success : getString(R.string.error));
+            if (ok && service == bound && target.ready()) {
+                render();
+            } else {
+                refresh();
+            }
+        }
     }
 
     private void toast(String text) {

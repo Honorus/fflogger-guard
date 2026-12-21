@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 final class TargetControl extends BroadcastReceiver {
     static final String ACTION = "akayeu.honorus.iglogger.CONTROL";
+    static final String STOP_IF_NONEMPTY = "stopIfNonEmpty";
     private static final String PERMISSION = "akayeu.honorus.iglogger.permission.CONTROL";
     private final int flags;
     private final long cleared;
@@ -71,6 +72,7 @@ final class TargetControl extends BroadcastReceiver {
         Bundle data = new Bundle();
         data.putBinder("instance", instance);
         data.putInt("rules", flags);
+        data.putLong("started", Process.getStartElapsedRealtime());
         data.putLong("cleared", cleared);
         boolean stop = false;
         try {
@@ -78,16 +80,16 @@ final class TargetControl extends BroadcastReceiver {
             if (age < 0 || age > 3000 || stopping.get()) {
                 return;
             }
-            if (intent.getExtras().getBinder("instance") == instance) {
-                long token = intent.getLongExtra("clear", 0);
-                if (token != 0) {
-                    LoggerFiles.request(context, token);
-                }
-                stop = true;
+            Bundle extras = intent.getExtras();
+            stop = extras.getBinder("instance") == instance;
+            if (!stop) {
+                long[] sizes = LoggerFiles.sizes(context);
+                data.putLongArray("sizes", sizes);
+                stop = extras.getBinder(STOP_IF_NONEMPTY) == instance && LoggerFiles.hasData(sizes);
+            }
+            if (stop) {
                 stopping.set(true);
                 data.putBoolean("stopping", true);
-            } else {
-                data.putLongArray("sizes", LoggerFiles.sizes(context));
             }
         } catch (IOException | RuntimeException e) {
             data.putBoolean("error", true);
@@ -97,9 +99,6 @@ final class TargetControl extends BroadcastReceiver {
         try {
             reply.send(message);
         } catch (RemoteException e) {
-            if (stop && intent.getLongExtra("clear", 0) != 0) {
-                LoggerFiles.cancel(context);
-            }
             stopping.set(false);
             return;
         }

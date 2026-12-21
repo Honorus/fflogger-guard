@@ -79,15 +79,15 @@ public final class SettingsActivity extends Activity {
     }
 
     @Override
-    protected void onStart() {
-        super.onStart();
+    protected void onResume() {
+        super.onResume();
         guard.attach(this);
     }
 
     @Override
-    protected void onStop() {
+    protected void onPause() {
         guard.detach(this);
-        super.onStop();
+        super.onPause();
     }
 
     @Override
@@ -168,21 +168,22 @@ public final class SettingsActivity extends Activity {
             LinearLayout item = row(72);
             expand(item, pair(multiple ? target.label : getString(R.string.database),
                     multiple ? target.name : target.label, R.color.ink));
-            if (target.sizes != null) {
-                item.addView(text(amount(target.total(), false), 15, R.color.ink, false));
-            }
+            item.addView(text(amount(target.total(), false), 15, R.color.ink, false));
             item.addView(icon(R.drawable.ic_open, R.color.secondary, 20));
             clickable(item, v -> {
                 selected = target.name;
+                guard.refreshSizes(target);
                 render();
                 scroll.scrollTo(0, 0);
             });
             add(item, 0);
-            changed |= target.ready() && target.flags != guard.flags;
+            changed |= target.canControl() && target.flags != guard.flags;
         }
         spacer();
         if (guard.active && changed) {
             TextView pending = text(getString(R.string.pending), 13, R.color.secondary, false);
+            pending.setGravity(Gravity.CENTER_HORIZONTAL);
+            pending.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             pending.setPadding(0, 0, 0, dp(12));
             add(pending, 0);
         }
@@ -226,25 +227,21 @@ public final class SettingsActivity extends Activity {
         for (int i = 0; i < FILE_LABELS.length; i++) {
             LinearLayout line = row(72);
             expand(line, pair(getString(FILE_LABELS[i]), LoggerFiles.NAMES[i], R.color.ink));
-            if (target.sizes != null) {
-                TextView value = text(amount(target.sizes[i], i == 2), 15, R.color.ink, false);
-                value.setPadding(0, 0, 0, dp(20));
-                line.addView(value);
-            }
+            TextView value = text(amount(target.size(i), i == 2), 15, R.color.ink, false);
+            value.setPadding(0, 0, 0, dp(20));
+            line.addView(value);
             add(line, 0);
         }
         LinearLayout total = row(44);
         expand(total, text(getString(R.string.total), 17, R.color.ink, true));
-        if (target.sizes != null) {
-            total.addView(text(amount(target.total(), false), 17, R.color.ink, true));
-        }
+        total.addView(text(amount(target.total(), false), 17, R.color.ink, true));
         add(total, 8);
         spacer();
         if (multiple) {
             restart(target);
         }
         action(getString(R.string.clear), R.drawable.ic_clear, true,
-                guard.enabled() && target.ready() && target.total() > 0,
+                guard.enabled() && target.canClear(),
                 multiple ? 12 : 0, v -> guard.act(target, true));
     }
 
@@ -256,7 +253,7 @@ public final class SettingsActivity extends Activity {
 
     private void restart(Target target) {
         action(getString(R.string.restart, target.label), R.drawable.ic_restart, false,
-                guard.enabled() && target.ready(), 0, v -> guard.act(target, false));
+                guard.enabled() && target.canControl(), 0, v -> guard.act(target, false));
     }
 
     private void action(String label, int image, boolean danger, boolean enabled, int margin,
