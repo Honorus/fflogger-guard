@@ -8,7 +8,6 @@
         android:protectionLevel="signature" />
     <uses-permission android:name="akayeu.honorus.iglogger.permission.CONTROL" />
     <queries>
-        <package android:name="com.instagram.android" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -26,19 +25,16 @@
             android:name="io.github.libxposed.service.XposedProvider"
             android:authorities="akayeu.honorus.iglogger.XposedService"
             android:permission="akayeu.honorus.iglogger.permission.CONTROL"
-            android:grantUriPermissions="false"
             android:exported="true" />
         <provider
             android:name=".ClearRequest"
             android:authorities="akayeu.honorus.iglogger.maintenance"
-            android:exported="false"
-            android:grantUriPermissions="false">
+            android:exported="false">
             <grant-uri-permission android:path="/fflogger" />
         </provider>
         <activity android:name=".SettingsActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
             </intent-filter>
         </activity>
