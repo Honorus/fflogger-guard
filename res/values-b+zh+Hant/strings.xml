@@ -1,0 +1,30 @@
+<resources>
+    <string name="description">在 Instagram 主程序中，阻止 Java 層將新事件傳送至 FFLogger，並讓 FFLogger 將網路視為離線。</string>
+    <string name="active">已啟用</string>
+    <string name="inactive">已停用</string>
+    <string name="blocking">封鎖分析事件</string>
+    <string name="events">新事件</string>
+    <string name="events_detail">寫入 FFLogger 資料庫</string>
+    <string name="retries">重試上傳</string>
+    <string name="retries_detail">FFLogger 佇列中的事件</string>
+    <string name="apps">應用程式</string>
+    <string name="storage">儲存空間</string>
+    <string name="database">記錄資料庫</string>
+    <string name="files">FFLogger 檔案</string>
+    <string name="files_multiple">FFLogger 記錄資料庫</string>
+    <string name="database_main">主資料庫</string>
+    <string name="database_wal">預寫式日誌</string>
+    <string name="database_shm">日誌索引</string>
+    <string name="total">總計</string>
+    <string name="mb">%1$s MB</string>
+    <string name="kb">%1$s KB</string>
+    <string name="pending">變更將於重新啟動後生效。</string>
+    <string name="restart">重新啟動 %1$s</string>
+    <string name="restarted">已重新啟動 %1$s</string>
+    <string name="clear">清空資料庫</string>
+    <string name="cleared">資料庫已清空</string>
+    <string name="error">發生錯誤</string>
+    <string name="root">需要 root 權限</string>
+    <string name="back">返回設定</string>
+    <string name="github">GitHub</string>
+</resources>
