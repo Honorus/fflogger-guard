@@ -384,10 +384,9 @@ public final class GuardApplication extends Application implements XposedService
 
         private void check() {
             target.query(GuardApplication.this, 850, data -> {
-                if (data != null && data.getBinder("instance") != previous && observe(target, data)
-                        && (!clear || target.hasSizes())) {
+                if (data != null && data.getBinder("instance") != previous && observe(target, data)) {
                     boolean started = previous != null || data.getLong("started", -1) >= requested;
-                    finish(started && (!clear || (data.getLong("cleared") == token && target.total() == 0)));
+                    finish(started && (!clear || data.getLong("cleared") == token));
                 } else if (SystemClock.elapsedRealtime() < deadline && service == bound) {
                     main.postDelayed(this::check, 180);
                 } else {
@@ -399,6 +398,9 @@ public final class GuardApplication extends Application implements XposedService
         private void finish(boolean ok) {
             ClearRequest.cancel(GuardApplication.this, target, token);
             action = null;
+            if (ok && clear) {
+                target.rememberClear(cached);
+            }
             String success = clear ? getString(R.string.cleared) : getString(R.string.restarted, target.label);
             toast(ok ? success : getString(R.string.error));
             if (ok && service == bound && target.ready()) {

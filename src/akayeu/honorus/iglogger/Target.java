@@ -85,6 +85,13 @@ final class Target {
         }
     }
 
+    void rememberClear(SharedPreferences cache) {
+        if (!sizesConfirmed) {
+            sizes = new long[LoggerFiles.NAMES.length];
+            saveSizes(cache);
+        }
+    }
+
     private void saveSizes(SharedPreferences cache) {
         SharedPreferences.Editor edit = null;
         for (int i = 0; i < sizes.length; i++) {
