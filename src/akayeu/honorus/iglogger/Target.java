@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -20,6 +21,7 @@ final class Target {
     final String name;
     final String label;
     final int uid;
+    private final String sizesKey;
     private IBinder.DeathRecipient death;
     IBinder instance;
     int flags;
@@ -27,10 +29,11 @@ final class Target {
     private boolean sizesConfirmed;
     private boolean recognized;
 
-    private Target(String name, String label, int uid) {
+    private Target(String name, String label, int uid, long installed) {
         this.name = name;
         this.label = label;
         this.uid = uid;
+        sizesKey = "sizes/" + uid + "/" + name + "/" + installed + "/";
     }
 
     @SuppressWarnings("deprecation")
@@ -40,16 +43,21 @@ final class Target {
             return null;
         }
         try {
-            ApplicationInfo info = pm.getApplicationInfo(name, 0);
-            if (!info.enabled || !name.equals(info.packageName) || info.uid == Process.myUid()
+            PackageInfo pkg = pm.getPackageInfo(name, 0);
+            ApplicationInfo info = pkg.applicationInfo;
+            if (info == null || !info.enabled || !name.equals(info.packageName) || info.uid == Process.myUid()
                     || (info.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) {
                 return null;
             }
             String label = pm.getApplicationLabel(info).toString().replaceAll("[\\p{Cc}\\p{Cf}]", "").trim();
-            return new Target(name, label.isEmpty() ? name : label, info.uid);
+            return new Target(name, label.isEmpty() ? name : label, info.uid, pkg.firstInstallTime);
         } catch (PackageManager.NameNotFoundException e) {
             return null;
         }
+    }
+
+    boolean sameInstallation(Target other) {
+        return sizesKey.equals(other.sizesKey);
     }
 
     private String appliedKey() {
@@ -60,11 +68,36 @@ final class Target {
         String key = appliedKey();
         recognized = cache.contains(key);
         flags = cache.getInt(key, fallback);
+        long[] saved = new long[LoggerFiles.NAMES.length];
+        for (int i = 0; i < saved.length; i++) {
+            saved[i] = cache.getLong(sizesKey + i, -1);
+        }
+        sizes = valid(saved) ? saved : null;
+        invalidateSizes();
     }
 
     void remember(SharedPreferences cache) {
         if (canControl() && cache.getInt(appliedKey(), -1) != flags) {
             cache.edit().putInt(appliedKey(), flags).apply();
+        }
+        if (sizesConfirmed) {
+            saveSizes(cache);
+        }
+    }
+
+    private void saveSizes(SharedPreferences cache) {
+        SharedPreferences.Editor edit = null;
+        for (int i = 0; i < sizes.length; i++) {
+            String key = sizesKey + i;
+            if (cache.getLong(key, -1) != sizes[i]) {
+                if (edit == null) {
+                    edit = cache.edit();
+                }
+                edit.putLong(key, sizes[i]);
+            }
+        }
+        if (edit != null) {
+            edit.apply();
         }
     }
 
@@ -89,11 +122,11 @@ final class Target {
     }
 
     long size(int index) {
-        return sizes == null ? 0 : sizes[index];
+        return sizes == null ? -1 : sizes[index];
     }
 
     long total() {
-        return size(0) + size(1) + size(2);
+        return sizes == null ? -1 : sizes[0] + sizes[1] + sizes[2];
     }
 
     void disconnect() {
@@ -102,7 +135,6 @@ final class Target {
         }
         instance = null;
         death = null;
-        sizes = null;
         invalidateSizes();
     }
 
@@ -119,7 +151,6 @@ final class Target {
                 if (instance == binder) {
                     instance = null;
                     death = null;
-                    sizes = null;
                     invalidateSizes();
                     changed.run();
                 }

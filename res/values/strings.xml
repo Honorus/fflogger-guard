@@ -16,6 +16,7 @@
     <string name="total">Total</string>
     <string name="mb">%1$s MB</string>
     <string name="kb">%1$s KB</string>
+    <string name="no_data">No data</string>
     <string name="pending">Changes take effect after restart.</string>
     <string name="restart">Restart %1$s</string>
     <string name="restarted">%1$s restarted</string>

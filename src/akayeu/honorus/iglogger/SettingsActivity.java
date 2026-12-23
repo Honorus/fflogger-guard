@@ -24,6 +24,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.NumberFormat;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -32,6 +35,8 @@ public final class SettingsActivity extends Activity {
     private static final String GITHUB = "https://github.com/Honorus/fflogger-guard";
     private static final int[] FILE_LABELS = {R.string.database_main, R.string.database_wal,
             R.string.database_shm};
+    private final Map<Target, TextView> totals = new HashMap<>();
+    private final TextView[] fileSizes = new TextView[FILE_LABELS.length];
     private GuardApplication guard;
     private ScrollView scroll;
     private LinearLayout page;
@@ -108,13 +113,20 @@ public final class SettingsActivity extends Activity {
         } else {
             selected = null;
             render();
+            guard.pollSizes();
             scroll.scrollTo(0, 0);
         }
+    }
+
+    boolean shows(Target target) {
+        return selected == null || target.name.equals(selected);
     }
 
     void render() {
         int y = scroll.getScrollY();
         page.removeAllViews();
+        totals.clear();
+        Arrays.fill(fileSizes, null);
         int gutter = dp(compact ? 18 : 24);
         page.setPadding(gutter, dp(12), gutter, dp(16));
         Target detail = null;
@@ -129,6 +141,7 @@ public final class SettingsActivity extends Activity {
         } else {
             filesPage(detail);
         }
+        totals.keySet().forEach(this::updateSizes);
         scroll.post(() -> scroll.scrollTo(0, y));
     }
 
@@ -166,12 +179,19 @@ public final class SettingsActivity extends Activity {
         for (Target target : guard.targets) {
             LinearLayout item = row(72);
             expand(item, pair(target.label, target.name, R.color.ink));
-            item.addView(text(amount(target.total(), false), 15, R.color.ink, false));
+            TextView value = text("", 15, R.color.ink, false);
+            totals.put(target, value);
+            item.addView(value);
             item.addView(icon(R.drawable.ic_open, R.color.secondary, 20));
             clickable(item, v -> {
                 selected = target.name;
-                guard.refreshSizes(target);
+                for (Target other : guard.targets) {
+                    if (other != target) {
+                        other.invalidateSizes();
+                    }
+                }
                 render();
+                guard.pollSizes();
                 scroll.scrollTo(0, 0);
             });
             add(item, 0);
@@ -225,14 +245,17 @@ public final class SettingsActivity extends Activity {
         for (int i = 0; i < FILE_LABELS.length; i++) {
             LinearLayout line = row(72);
             expand(line, pair(getString(FILE_LABELS[i]), LoggerFiles.NAMES[i], R.color.ink));
-            TextView value = text(amount(target.size(i), i == 2), 15, R.color.ink, false);
+            TextView value = text("", 15, R.color.ink, false);
+            fileSizes[i] = value;
             value.setPadding(0, 0, 0, dp(20));
             line.addView(value);
             add(line, 0);
         }
         LinearLayout total = row(44);
         expand(total, text(getString(R.string.total), 17, R.color.ink, true));
-        total.addView(text(amount(target.total(), false), 17, R.color.ink, true));
+        TextView sum = text("", 17, R.color.ink, true);
+        totals.put(target, sum);
+        total.addView(sum);
         add(total, 8);
         spacer();
         if (multiple) {
@@ -243,7 +266,34 @@ public final class SettingsActivity extends Activity {
                 multiple ? 12 : 0, v -> guard.act(target, true));
     }
 
+    void updateSizes(Target target) {
+        TextView total = totals.get(target);
+        if (total == null) {
+            return;
+        }
+        boolean live = target.hasSizes();
+        int color = getColor(live ? R.color.ink : R.color.secondary);
+        setLabel(total, amount(target.total(), false), color);
+        if (selected != null) {
+            for (int i = 0; i < fileSizes.length; i++) {
+                setLabel(fileSizes[i], amount(target.size(i), i == 2), color);
+            }
+        }
+    }
+
+    private static void setLabel(TextView view, String label, int color) {
+        if (!TextUtils.equals(view.getText(), label)) {
+            view.setText(label);
+        }
+        if (view.getCurrentTextColor() != color) {
+            view.setTextColor(color);
+        }
+    }
+
     private String amount(long bytes, boolean kb) {
+        if (bytes < 0) {
+            return getString(R.string.no_data);
+        }
         double value = bytes / (kb ? 1000.0 : 1000000.0);
         String display = bytes > 0 && value < 0.01 ? "<" + numbers.format(0.01) : numbers.format(value);
         return getString(kb ? R.string.kb : R.string.mb, display);

@@ -15,6 +15,7 @@
     <string name="total">總計</string>
     <string name="mb">%1$s MB</string>
     <string name="kb">%1$s KB</string>
+    <string name="no_data">尚無資料</string>
     <string name="pending">變更將於重新啟動後生效。</string>
     <string name="restart">重新啟動 %1$s</string>
     <string name="restarted">已重新啟動 %1$s</string>

@@ -14,7 +14,9 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -22,7 +24,10 @@ import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
 
 public final class GuardApplication extends Application implements XposedServiceHelper.OnServiceListener {
+    private static final int POLL_MS = 3000;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable poll = this::pollSizes;
+    private final Set<Target> probing = new HashSet<>();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private XposedService service;
     private int generation;
@@ -70,8 +75,15 @@ public final class GuardApplication extends Application implements XposedService
     void detach(SettingsActivity activity) {
         if (screen == activity) {
             screen = null;
-            generation++;
+            stopPolling();
+            targets.forEach(Target::invalidateSizes);
         }
+    }
+
+    private void stopPolling() {
+        generation++;
+        main.removeCallbacks(poll);
+        probing.clear();
     }
 
     private void render() {
@@ -85,7 +97,8 @@ public final class GuardApplication extends Application implements XposedService
     }
 
     private void refresh() {
-        int current = ++generation;
+        stopPolling();
+        int current = generation;
         if (action != null || saving || screen == null) {
             render();
             return;
@@ -116,14 +129,15 @@ public final class GuardApplication extends Application implements XposedService
             int loaded = mask;
             boolean available = connected;
             main.post(() -> {
-                if (generation != current || service != bound || screen == null || saving || action != null) {
+                if (generation != current || service != bound || screen == null || action != null) {
                     return;
                 }
                 flags = loaded;
                 active = available;
                 replaceTargets(selected);
-                targets.forEach(this::refreshSizes);
+                targets.forEach(Target::invalidateSizes);
                 render();
+                pollSizes();
             });
         });
     }
@@ -136,7 +150,7 @@ public final class GuardApplication extends Application implements XposedService
                 continue;
             }
             for (Target old : targets) {
-                if (old.uid == next.uid && old.name.equals(next.name) && old.label.equals(next.label)) {
+                if (old.sameInstallation(next) && old.label.equals(next.label)) {
                     selected.set(i, old);
                     break;
                 }
@@ -152,39 +166,48 @@ public final class GuardApplication extends Application implements XposedService
     }
 
     private boolean observe(Target target, Bundle data) {
-        if (!target.update(data, () -> {
-            if (targets.contains(target)) {
+        boolean connected = target.update(data, () -> {
+            if (targets.contains(target) && screen != null && screen.shows(target)) {
                 render();
-                main.postDelayed(() -> probe(target, generation, 2), 350);
             }
-        })) {
-            return false;
+        });
+        if (connected) {
+            target.remember(cached);
         }
-        target.remember(cached);
-        return true;
+        return connected;
     }
 
-    private boolean watching(Target target, int current) {
-        return current == generation && active && screen != null && action == null && targets.contains(target);
-    }
-
-    void refreshSizes(Target target) {
-        target.invalidateSizes();
-        probe(target, generation, 2);
-    }
-
-    private void probe(Target target, int current, int retries) {
-        if (!watching(target, current)) {
+    void pollSizes() {
+        main.removeCallbacks(poll);
+        if (screen == null || !active || action != null || targets.isEmpty()) {
             return;
         }
+        for (Target target : targets) {
+            if (screen.shows(target) && probing.add(target)) {
+                probe(target, generation);
+            }
+        }
+        main.postDelayed(poll, POLL_MS);
+    }
+
+    private void probe(Target target, int current) {
         target.query(this, 1700, data -> {
-            if (!watching(target, current)) {
+            if (current != generation) {
                 return;
             }
+            probing.remove(target);
+            if (screen == null || !targets.contains(target) || !screen.shows(target)) {
+                return;
+            }
+            int previousFlags = target.flags;
+            boolean controllable = target.canControl();
+            boolean clearable = target.canClear();
             observe(target, data);
-            render();
-            if (retries > 0 && !target.hasSizes()) {
-                main.postDelayed(() -> probe(target, current, retries - 1), 500);
+            if (previousFlags != target.flags || controllable != target.canControl()
+                    || clearable != target.canClear()) {
+                render();
+            } else {
+                screen.updateSizes(target);
             }
         });
     }
@@ -194,6 +217,7 @@ public final class GuardApplication extends Application implements XposedService
             return;
         }
         XposedService bound = service;
+        int current = generation;
         int next = flags ^ bit;
         for (Target target : targets) {
             target.remember(cached);
@@ -212,7 +236,7 @@ public final class GuardApplication extends Application implements XposedService
             boolean ok = result;
             main.post(() -> {
                 saving = false;
-                if (service != bound) {
+                if (service != bound || current != generation) {
                     refresh();
                     return;
                 }
@@ -231,7 +255,7 @@ public final class GuardApplication extends Application implements XposedService
                 || !(clear ? target.canClear() : target.canControl())) {
             return;
         }
-        generation++;
+        stopPolling();
         action = new Action(target, clear);
         render();
         action.begin();
@@ -279,7 +303,7 @@ public final class GuardApplication extends Application implements XposedService
         private Intent checkedLauncher() {
             try {
                 Target current = Target.lookup(GuardApplication.this, target.name);
-                if (current == null || current.uid != target.uid || !bound.getScope().contains(target.name)) {
+                if (current == null || !target.sameInstallation(current) || !bound.getScope().contains(target.name)) {
                     return null;
                 }
                 Intent intent = getPackageManager().getLaunchIntentForPackage(target.name);
@@ -314,6 +338,7 @@ public final class GuardApplication extends Application implements XposedService
                         && target.hasSizes() && target.total() == 0) {
                     action = null;
                     render();
+                    pollSizes();
                     return;
                 }
                 if ((clear || previous.isBinderAlive()) && (!matched || !data.getBoolean("stopping"))) {
@@ -378,6 +403,7 @@ public final class GuardApplication extends Application implements XposedService
             toast(ok ? success : getString(R.string.error));
             if (ok && service == bound && target.ready()) {
                 render();
+                pollSizes();
             } else {
                 refresh();
             }
