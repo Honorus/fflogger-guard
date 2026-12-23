@@ -8,10 +8,7 @@
     <string name="retries">重試上傳</string>
     <string name="retries_detail">FFLogger 佇列中的事件</string>
     <string name="apps">應用程式</string>
-    <string name="storage">儲存空間</string>
-    <string name="database">記錄資料庫</string>
-    <string name="files">FFLogger 檔案</string>
-    <string name="files_multiple">FFLogger 記錄資料庫</string>
+    <string name="files">FFLogger 記錄資料庫</string>
     <string name="database_main">主資料庫</string>
     <string name="database_wal">預寫式日誌</string>
     <string name="database_shm">日誌索引</string>

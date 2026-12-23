@@ -9,10 +9,7 @@
     <string name="retries">Upload retries</string>
     <string name="retries_detail">Events in the FFLogger queue</string>
     <string name="apps">Apps</string>
-    <string name="storage">Storage</string>
-    <string name="database">Log database</string>
-    <string name="files">FFLogger files</string>
-    <string name="files_multiple">FFLogger database</string>
+    <string name="files">FFLogger database</string>
     <string name="database_main">Main database</string>
     <string name="database_wal">Write-ahead log</string>
     <string name="database_shm">Log index</string>

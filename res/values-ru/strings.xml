@@ -8,10 +8,7 @@
     <string name="retries">Повторные отправки</string>
     <string name="retries_detail">События из очереди FFLogger</string>
     <string name="apps">Приложения</string>
-    <string name="storage">Хранилище</string>
-    <string name="database">База логов</string>
-    <string name="files">Файлы FFLogger</string>
-    <string name="files_multiple">База логов FFLogger</string>
+    <string name="files">База логов FFLogger</string>
     <string name="database_main">Основная база</string>
     <string name="database_wal">Журнал изменений</string>
     <string name="database_shm">Индекс журнала</string>

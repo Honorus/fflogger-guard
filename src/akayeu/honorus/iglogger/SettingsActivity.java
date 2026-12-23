@@ -159,15 +159,13 @@ public final class SettingsActivity extends Activity {
         section(R.string.blocking, 32);
         toggle(R.string.events, R.string.events_detail, Rules.EVENTS);
         toggle(R.string.retries, R.string.retries_detail, Rules.RETRIES);
-        boolean multiple = guard.targets.size() > 1;
         boolean changed = false;
         if (!guard.targets.isEmpty()) {
-            section(multiple ? R.string.apps : R.string.storage, 48);
+            section(R.string.apps, 48);
         }
         for (Target target : guard.targets) {
             LinearLayout item = row(72);
-            expand(item, pair(multiple ? target.label : getString(R.string.database),
-                    multiple ? target.name : target.label, R.color.ink));
+            expand(item, pair(target.label, target.name, R.color.ink));
             item.addView(text(amount(target.total(), false), 15, R.color.ink, false));
             item.addView(icon(R.drawable.ic_open, R.color.secondary, 20));
             clickable(item, v -> {
@@ -215,15 +213,15 @@ public final class SettingsActivity extends Activity {
         button.setMarginEnd(dp(8));
         header.addView(back, button);
         LinearLayout title = column();
-        TextView heading = text(multiple ? target.label : getString(R.string.database), 21, R.color.ink, true);
+        TextView heading = text(target.label, 21, R.color.ink, true);
         heading.setMaxLines(1);
         heading.setEllipsize(TextUtils.TruncateAt.END);
         heading.setAccessibilityHeading(true);
         title.addView(heading);
-        title.addView(text(multiple ? target.name : target.label, 13, R.color.secondary, false));
+        title.addView(text(target.name, 13, R.color.secondary, false));
         expand(header, title);
         add(header, 0);
-        section(multiple ? R.string.files_multiple : R.string.files, 32);
+        section(R.string.files, 32);
         for (int i = 0; i < FILE_LABELS.length; i++) {
             LinearLayout line = row(72);
             expand(line, pair(getString(FILE_LABELS[i]), LoggerFiles.NAMES[i], R.color.ink));
