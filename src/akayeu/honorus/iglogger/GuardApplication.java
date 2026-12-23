@@ -84,6 +84,7 @@ public final class GuardApplication extends Application implements XposedService
         generation++;
         main.removeCallbacks(poll);
         probing.clear();
+        targets.forEach(target -> target.rememberTime(cached));
     }
 
     private void render() {
@@ -167,12 +168,16 @@ public final class GuardApplication extends Application implements XposedService
 
     private boolean observe(Target target, Bundle data) {
         boolean connected = target.update(data, () -> {
+            target.rememberTime(cached);
             if (targets.contains(target) && screen != null && screen.shows(target)) {
                 render();
             }
         });
         if (connected) {
             target.remember(cached);
+        }
+        if (!target.hasSizes()) {
+            target.rememberTime(cached);
         }
         return connected;
     }

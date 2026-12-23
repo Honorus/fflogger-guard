@@ -83,9 +83,10 @@ final class TargetControl extends BroadcastReceiver {
             Bundle extras = intent.getExtras();
             stop = extras.getBinder("instance") == instance;
             if (!stop) {
-                long[] sizes = LoggerFiles.sizes(context);
-                data.putLongArray("sizes", sizes);
-                stop = extras.getBinder(STOP_IF_NONEMPTY) == instance && LoggerFiles.hasData(sizes);
+                LoggerFiles.Snapshot snapshot = LoggerFiles.snapshot(context);
+                data.putLongArray("sizes", snapshot.sizes);
+                data.putLong("modifiedAt", snapshot.modifiedAt);
+                stop = extras.getBinder(STOP_IF_NONEMPTY) == instance && LoggerFiles.hasData(snapshot.sizes);
             }
             if (stop) {
                 stopping.set(true);

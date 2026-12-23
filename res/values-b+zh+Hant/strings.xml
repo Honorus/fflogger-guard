@@ -16,6 +16,12 @@
     <string name="mb">%1$s MB</string>
     <string name="kb">%1$s KB</string>
     <string name="no_data">尚無資料</string>
+    <string name="modified_at">修改於 %1$s</string>
+    <string name="measured_at">測量於 %1$s</string>
+    <string name="database_modified">資料庫修改時間</string>
+    <string name="last_measurement">上次測量時間</string>
+    <string name="today">今天</string>
+    <string name="date_time">%1$s %2$s</string>
     <string name="pending">變更將於重新啟動後生效。</string>
     <string name="restart">重新啟動 %1$s</string>
     <string name="restarted">已重新啟動 %1$s</string>

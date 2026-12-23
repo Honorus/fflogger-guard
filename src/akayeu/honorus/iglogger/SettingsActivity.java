@@ -24,8 +24,15 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.NumberFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
@@ -36,7 +43,10 @@ public final class SettingsActivity extends Activity {
     private static final int[] FILE_LABELS = {R.string.database_main, R.string.database_wal,
             R.string.database_shm};
     private final Map<Target, TextView> totals = new HashMap<>();
+    private final Map<Target, TextView> timestamps = new HashMap<>();
     private final TextView[] fileSizes = new TextView[FILE_LABELS.length];
+    private LinearLayout timeRow;
+    private TextView timeLabel;
     private GuardApplication guard;
     private ScrollView scroll;
     private LinearLayout page;
@@ -44,6 +54,9 @@ public final class SettingsActivity extends Activity {
     private String version;
     private boolean compact;
     private NumberFormat numbers;
+    private DateTimeFormatter shortTime;
+    private DateTimeFormatter fullTime;
+    private DateTimeFormatter date;
 
     @Override
     @SuppressWarnings("deprecation")
@@ -60,8 +73,12 @@ public final class SettingsActivity extends Activity {
         }
         Configuration config = getResources().getConfiguration();
         compact = config.screenWidthDp < 355;
-        numbers = NumberFormat.getNumberInstance(config.getLocales().get(0));
+        Locale locale = config.getLocales().get(0);
+        numbers = NumberFormat.getNumberInstance(locale);
         numbers.setMaximumFractionDigits(2);
+        shortTime = DateTimeFormatter.ofPattern("HH:mm", locale);
+        fullTime = DateTimeFormatter.ofPattern("HH:mm:ss", locale);
+        date = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale);
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
@@ -126,6 +143,9 @@ public final class SettingsActivity extends Activity {
         int y = scroll.getScrollY();
         page.removeAllViews();
         totals.clear();
+        timestamps.clear();
+        timeRow = null;
+        timeLabel = null;
         Arrays.fill(fileSizes, null);
         int gutter = dp(compact ? 18 : 24);
         page.setPadding(gutter, dp(12), gutter, dp(16));
@@ -179,9 +199,16 @@ public final class SettingsActivity extends Activity {
         for (Target target : guard.targets) {
             LinearLayout item = row(72);
             expand(item, pair(target.label, target.name, R.color.ink));
-            TextView value = text("", 15, R.color.ink, false);
+            LinearLayout summary = column();
+            summary.setGravity(Gravity.END);
+            TextView value = text("", compact ? 14 : 15, R.color.ink, false);
             totals.put(target, value);
-            item.addView(value);
+            summary.addView(value, WRAP_CONTENT, WRAP_CONTENT);
+            TextView time = timestamp(target);
+            time.setPadding(0, dp(3), 0, 0);
+            summary.addView(time, WRAP_CONTENT, WRAP_CONTENT);
+            summary.setPadding(0, 0, dp(2), 0);
+            item.addView(summary, WRAP_CONTENT, WRAP_CONTENT);
             item.addView(icon(R.drawable.ic_open, R.color.secondary, 20));
             clickable(item, v -> {
                 selected = target.name;
@@ -257,6 +284,13 @@ public final class SettingsActivity extends Activity {
         totals.put(target, sum);
         total.addView(sum);
         add(total, 8);
+        timeRow = row(24);
+        timeRow.setGravity(Gravity.TOP);
+        timeLabel = text("", compact ? 12 : 13, R.color.secondary, false);
+        timeLabel.setPaddingRelative(0, 0, dp(10), 0);
+        expand(timeRow, timeLabel);
+        timeRow.addView(timestamp(target));
+        add(timeRow, 1);
         spacer();
         if (multiple) {
             restart(target);
@@ -264,6 +298,14 @@ public final class SettingsActivity extends Activity {
         action(getString(R.string.clear), R.drawable.ic_clear, true,
                 guard.enabled() && target.canClear(),
                 multiple ? 12 : 0, v -> guard.act(target, true));
+    }
+
+    private TextView timestamp(Target target) {
+        TextView time = text("", compact ? 12 : 13, R.color.secondary, false);
+        time.setGravity(Gravity.END);
+        time.setFontFeatureSettings("tnum");
+        timestamps.put(target, time);
+        return time;
     }
 
     void updateSizes(Target target) {
@@ -274,10 +316,30 @@ public final class SettingsActivity extends Activity {
         boolean live = target.hasSizes();
         int color = getColor(live ? R.color.ink : R.color.secondary);
         setLabel(total, amount(target.total(), false), color);
+        updateTimestamp(timestamps.get(target), live, live ? target.modifiedAt : target.measuredAt);
         if (selected != null) {
             for (int i = 0; i < fileSizes.length; i++) {
                 setLabel(fileSizes[i], amount(target.size(i), i == 2), color);
             }
+        }
+    }
+
+    private void updateTimestamp(TextView view, boolean live, long millis) {
+        View container = timeRow == null ? view : timeRow;
+        container.setVisibility(millis > 0 ? View.VISIBLE : View.GONE);
+        if (millis <= 0) {
+            return;
+        }
+        ZoneId zone = ZoneId.systemDefault();
+        ZonedDateTime when = Instant.ofEpochMilli(millis).atZone(zone);
+        int color = getColor(R.color.secondary);
+        if (timeRow == null) {
+            int label = live ? R.string.modified_at : R.string.measured_at;
+            setLabel(view, getString(label, shortTime.format(when)), color);
+        } else {
+            setLabel(timeLabel, getString(live ? R.string.database_modified : R.string.last_measurement), color);
+            String day = when.toLocalDate().equals(LocalDate.now(zone)) ? getString(R.string.today) : date.format(when);
+            setLabel(view, getString(R.string.date_time, day, fullTime.format(when)), color);
         }
     }
 

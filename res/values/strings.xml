@@ -17,6 +17,12 @@
     <string name="mb">%1$s MB</string>
     <string name="kb">%1$s KB</string>
     <string name="no_data">No data</string>
+    <string name="modified_at">Modified at %1$s</string>
+    <string name="measured_at">Measured at %1$s</string>
+    <string name="database_modified">Database modified</string>
+    <string name="last_measurement">Last measurement</string>
+    <string name="today">Today</string>
+    <string name="date_time">%1$s, %2$s</string>
     <string name="pending">Changes take effect after restart.</string>
     <string name="restart">Restart %1$s</string>
     <string name="restarted">%1$s restarted</string>

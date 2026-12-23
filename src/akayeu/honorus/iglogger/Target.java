@@ -25,6 +25,8 @@ final class Target {
     private IBinder.DeathRecipient death;
     IBinder instance;
     int flags;
+    long measuredAt;
+    long modifiedAt;
     private long[] sizes;
     private boolean sizesConfirmed;
     private boolean recognized;
@@ -73,6 +75,7 @@ final class Target {
             saved[i] = cache.getLong(sizesKey + i, -1);
         }
         sizes = valid(saved) ? saved : null;
+        measuredAt = sizes == null ? 0 : cache.getLong(sizesKey + "measuredAt", 0);
         invalidateSizes();
     }
 
@@ -88,7 +91,17 @@ final class Target {
     void rememberClear(SharedPreferences cache) {
         if (!sizesConfirmed) {
             sizes = new long[LoggerFiles.NAMES.length];
+            modifiedAt = 0;
+            measuredAt = System.currentTimeMillis();
             saveSizes(cache);
+        }
+        rememberTime(cache);
+    }
+
+    void rememberTime(SharedPreferences cache) {
+        String key = sizesKey + "measuredAt";
+        if (measuredAt > 0 && cache.getLong(key, 0) != measuredAt) {
+            cache.edit().putLong(key, measuredAt).apply();
         }
     }
 
@@ -104,7 +117,7 @@ final class Target {
             }
         }
         if (edit != null) {
-            edit.apply();
+            edit.putLong(sizesKey + "measuredAt", measuredAt).apply();
         }
     }
 
@@ -176,6 +189,8 @@ final class Target {
         long[] values = data.getLongArray("sizes");
         if (!data.getBoolean("error") && valid(values)) {
             sizes = values;
+            modifiedAt = data.getLong("modifiedAt", 0);
+            measuredAt = System.currentTimeMillis();
             sizesConfirmed = true;
         }
         return true;

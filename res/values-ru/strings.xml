@@ -16,6 +16,12 @@
     <string name="mb">%1$s МБ</string>
     <string name="kb">%1$s КБ</string>
     <string name="no_data">Нет данных</string>
+    <string name="modified_at">Изменено в %1$s</string>
+    <string name="measured_at">Замер в %1$s</string>
+    <string name="database_modified">База изменена</string>
+    <string name="last_measurement">Последний замер</string>
+    <string name="today">Сегодня</string>
+    <string name="date_time">%1$s, %2$s</string>
     <string name="pending">Изменения вступят в силу после перезапуска.</string>
     <string name="restart">Перезапустить %1$s</string>
     <string name="restarted">%1$s перезапущен</string>

@@ -18,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 final class LoggerFiles {
     static final String[] NAMES = {"FFLogger.sql", "FFLogger.sql-wal", "FFLogger.sql-shm"};
@@ -47,16 +48,32 @@ final class LoggerFiles {
         return entry(parent, true) != null && entry(folder, true) != null ? folder : null;
     }
 
-    static long[] sizes(Context context) throws IOException {
-        long[] result = new long[NAMES.length];
+    static final class Snapshot {
+        final long[] sizes;
+        final long modifiedAt;
+
+        Snapshot(long[] sizes, long modifiedAt) {
+            this.sizes = sizes;
+            this.modifiedAt = modifiedAt;
+        }
+    }
+
+    static Snapshot snapshot(Context context) throws IOException {
+        long[] sizes = new long[NAMES.length];
+        long modified = 0;
         File folder = directory(context);
         if (folder != null) {
-            for (int i = 0; i < result.length; i++) {
+            for (int i = 0; i < sizes.length; i++) {
                 StructStat value = entry(new File(folder, NAMES[i]), false);
-                result[i] = value == null ? 0L : value.st_size;
+                if (value != null) {
+                    sizes[i] = value.st_size;
+                    if (i < 2) {
+                        modified = Math.max(modified, value.st_mtime);
+                    }
+                }
             }
         }
-        return result;
+        return new Snapshot(sizes, TimeUnit.SECONDS.toMillis(modified));
     }
 
     static boolean hasData(long[] sizes) {
@@ -81,7 +98,7 @@ final class LoggerFiles {
                 }
                 clear(context, folder);
             }
-            return hasData(sizes(context)) ? 0 : token;
+            return hasData(snapshot(context).sizes) ? 0 : token;
         } catch (IOException | RuntimeException | LinkageError ignored) {
             return 0;
         }
